@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>万途 · 状态栏</title>
+<title>万途 · 面板</title>
 <style>
   :root{
-    --bg:#0d1117; --bg2:#161b22; --line:#30363d;
-    --txt:#c9d1d9; --dim:#8b949e; --gold:#d8b45a;
-    --hp:#e5534b; --mp:#539bf5; --fat:#c69026;
+    --bg:#0d1117; --bg2:#161b22; --bg3:#1c2128; --line:#30363d;
+    --txt:#c9d1d9; --dim:#8b949e; --dim2:#6e7681; --gold:#d8b45a;
+    --hp:#e5534b; --mp:#539bf5; --fat:#c69026; --ok:#7ee787;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{
@@ -20,6 +20,8 @@
     background:var(--bg);border:1px solid var(--line);border-radius:8px;
     overflow:hidden;max-width:680px;
   }
+
+  /* 头部 */
   .head{
     display:flex;align-items:center;gap:8px;flex-wrap:wrap;
     padding:9px 12px;background:var(--bg2);border-bottom:1px solid var(--line);
@@ -27,14 +29,37 @@
   .name{font-weight:700;font-size:14px;letter-spacing:.02em}
   .sub{color:var(--dim);font-size:12px}
   .lv{margin-left:auto;color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums}
-  .toggle{
+  .btn{
     cursor:pointer;color:var(--dim);font-size:11px;
     border:1px solid var(--line);border-radius:4px;padding:1px 7px;
     background:transparent;font-family:inherit;
   }
-  .toggle:hover{color:var(--txt);border-color:#484f58}
+  .btn:hover{color:var(--txt);border-color:#484f58}
+  .btn.on{color:var(--txt);border-color:#484f58;background:var(--bg3)}
+
+  /* 页签 */
+  .tabs{
+    display:flex;gap:2px;padding:0 8px;background:var(--bg2);
+    border-bottom:1px solid var(--line);overflow-x:auto;
+  }
+  .tab{
+    cursor:pointer;padding:6px 10px;font-size:12px;color:var(--dim);
+    border:none;background:transparent;font-family:inherit;
+    border-bottom:2px solid transparent;white-space:nowrap;
+  }
+  .tab:hover{color:var(--txt)}
+  .tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+  .tab .dot{
+    display:inline-block;min-width:14px;padding:0 4px;margin-left:4px;
+    font-size:10px;border-radius:7px;background:var(--bg3);color:var(--dim);
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* 内容 */
   .body{padding:10px 12px;display:flex;flex-direction:column;gap:9px}
-  .panel.collapsed .body{display:none}
+  .panel.collapsed .body,
+  .panel.collapsed .tabs{display:none}
+
   .bars{display:flex;flex-direction:column;gap:6px}
   .bar-row{display:flex;align-items:center;gap:8px}
   .bar-label{width:28px;color:var(--dim);font-size:11px;flex:0 0 auto}
@@ -62,10 +87,32 @@
   .loc{color:var(--dim)}
   .world{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--dim)}
   .world span{white-space:nowrap}
-  .empty{
-    padding:14px 12px;color:var(--dim);font-size:12px;line-height:1.75;
+
+  /* 列表 */
+  .list{display:flex;flex-direction:column;gap:1px}
+  .row{
+    display:flex;align-items:baseline;gap:8px;
+    padding:5px 6px;border-radius:4px;font-size:12px;
   }
-  .empty b{color:var(--txt);display:block;margin-bottom:4px}
+  .row:nth-child(odd){background:rgba(255,255,255,.018)}
+  .row .k{color:var(--txt);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .v{color:var(--dim);flex:0 0 auto;font-variant-numeric:tabular-nums}
+  .row .tag{
+    flex:0 0 auto;font-size:10px;padding:0 5px;border-radius:3px;
+    border:1px solid var(--line);color:var(--dim);
+  }
+  .tag.hot{color:#f0883e;border-color:#6b3d1a}
+  .tag.cold{color:#79c0ff;border-color:#1f3d5c}
+  .tag.good{color:var(--ok);border-color:#2b4a2b}
+  .tag.bad{color:#ff7b72;border-color:#5c2222}
+
+  .empty{
+    padding:12px 6px;color:var(--dim2);font-size:12px;line-height:1.7;
+  }
+  .hint{
+    padding:10px 12px;color:var(--dim);font-size:12px;line-height:1.75;
+  }
+  .hint b{color:var(--txt);display:block;margin-bottom:4px}
   code{background:#21262d;padding:1px 4px;border-radius:3px;font-size:11px}
 </style>
 </head>
@@ -75,38 +122,48 @@
 (function () {
   'use strict';
 
-  // ---------- 中文名映射 ----------
+  // ============ 中文映射 ============
   var CHAPTER_CN = {
-    'great-metastasis': '大转移后',
-    'origin': '起源',
-    'harlem': '哈林',
-    'siroco': '希洛克',
-    'ozma': '奥兹玛',
-    'bakal-new': '新巴卡尔',
-    'seon': '神界',
-    'gravity-vortex': '重力之泉'
+    'great-metastasis':'大转移后','origin':'起源','harlem':'哈林','siroco':'希洛克',
+    'ozma':'奥兹玛','bakal-new':'新巴卡尔','seon':'神界','gravity-vortex':'重力之泉'
   };
   var STAGE_CN = {
-    'stage-01': '第一幕', 'stage-02': '第二幕', 'stage-03': '第三幕',
-    'stage-04': '第四幕', 'stage-05': '第五幕', 'stage-06': '第六幕',
-    'stage-07': '第七幕', 'stage-08': '第八幕', 'stage-09': '第九幕',
-    'stage-10': '第十幕', 'stage-11': '第十一幕', 'stage-12': '第十二幕'
+    'stage-01':'第一幕','stage-02':'第二幕','stage-03':'第三幕','stage-04':'第四幕',
+    'stage-05':'第五幕','stage-06':'第六幕','stage-07':'第七幕','stage-08':'第八幕',
+    'stage-09':'第九幕','stage-10':'第十幕','stage-11':'第十一幕','stage-12':'第十二幕'
+  };
+  var RARITY_CLASS = {
+    '普通':'','高级':'cold','稀有':'cold','神器':'hot','传说':'hot','史诗':'hot','神话':'hot'
+  };
+  var QUEST_STATUS_CN = {
+    'available':'待接','active':'进行中','completed':'已完成','failed':'失败'
+  };
+  var AFFINITY_STAGE = function (v) {
+    if (v >= 91) return { label:'托付', cls:'good' };
+    if (v >= 71) return { label:'信任', cls:'good' };
+    if (v >= 51) return { label:'亲近', cls:'good' };
+    if (v >= 31) return { label:'友好', cls:'' };
+    if (v >= 11) return { label:'客气', cls:'' };
+    if (v >= -10) return { label:'中立', cls:'' };
+    if (v >= -30) return { label:'冷淡', cls:'cold' };
+    if (v >= -60) return { label:'厌恶', cls:'bad' };
+    return { label:'敌视', cls:'bad' };
   };
 
-  // ---------- 读变量 ----------
+  // ============ 读变量 ============
   function readDnf() {
-    var scopes = [{ type: 'message' }, { type: 'chat' }, { type: 'character' }];
+    var scopes = [{ type:'message' }, { type:'chat' }, { type:'character' }];
     for (var i = 0; i < scopes.length; i++) {
       try {
         if (typeof getVariables !== 'function') return null;
         var v = getVariables(scopes[i]);
         if (v && v.stat_data && v.stat_data.dnf) return v.stat_data.dnf;
-      } catch (e) { /* 换下一个作用域 */ }
+      } catch (e) {}
     }
     return null;
   }
 
-  // ---------- 工具 ----------
+  // ============ 工具 ============
   function num(v, d) {
     var n = Number(v);
     return isFinite(n) ? n : (d === undefined ? 0 : d);
@@ -122,12 +179,19 @@
   }
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c];
     });
   }
   function cn(map, v) { return map[v] || txt(v, ''); }
+  function entriesOf(obj) {
+    if (!obj || typeof obj !== 'object') return [];
+    return Object.keys(obj).map(function (k) {
+      var v = obj[k];
+      return { key:k, val:(v && typeof v === 'object') ? v : {} };
+    });
+  }
 
-  // ---------- 组件 ----------
+  // ============ 组件 ============
   function barRow(cls, label, cur, max) {
     var p = pct(cur, max);
     return '<div class="bar-row">'
@@ -139,23 +203,17 @@
   function statItem(label, val) {
     return '<span class="stat"><span>' + label + '</span><b>' + esc(txt(val, '—')) + '</b></span>';
   }
+  function row(k, v, tag, tagCls) {
+    return '<div class="row">'
+      + '<span class="k">' + esc(k) + '</span>'
+      + (tag ? '<span class="tag ' + (tagCls || '') + '">' + esc(tag) + '</span>' : '')
+      + (v !== undefined && v !== '' ? '<span class="v">' + esc(v) + '</span>' : '')
+      + '</div>';
+  }
 
-  // ---------- 渲染 ----------
-  function render() {
-    var app = document.getElementById('app');
-    var dnf = readDnf();
-
-    if (!dnf) {
-      app.innerHTML = '<div class="panel"><div class="empty">'
-        + '<b>状态尚未初始化</b>'
-        + '正常聊一轮，让 MVU 写入 <code>stat_data</code> 后，这条面板会自动显示。'
-        + '</div></div>';
-      return;
-    }
-
-    var p = dnf.player || {};
-    var w = dnf.world || {};
-
+  // ============ 各视图 ============
+  function viewStatus(dnf) {
+    var p = dnf.player || {}, w = dnf.world || {};
     var subParts = [];
     if (p.gender && p.gender !== '未定') subParts.push(txt(p.gender));
     if (p.age) subParts.push(txt(p.age) + '岁');
@@ -168,55 +226,162 @@
     if (w.time_slot) worldParts.push('<span>' + esc(txt(w.time_slot)) + '</span>');
     if (w.weather && w.weather !== '未知') worldParts.push('<span>' + esc(txt(w.weather)) + '</span>');
 
-    var html = ''
-      + '<div class="panel" id="dnf-panel">'
-      +   '<div class="head">'
-      +     '<span class="name">' + esc(txt(p.name, '未命名冒险者')) + '</span>'
-      +     (sub ? '<span class="sub">' + esc(sub) + '</span>' : '')
-      +     '<span class="sub">' + esc(txt(p.class_name, '未定')) + '</span>'
-      +     '<span class="lv">Lv.' + esc(txt(p.level, '1')) + '</span>'
-      +     '<button class="toggle" id="dnf-toggle" type="button">收起</button>'
-      +   '</div>'
-      +   '<div class="body">'
-      +     '<div class="bars">'
-      +       barRow('hp', 'HP', p.hp, p.max_hp)
-      +       barRow('mp', 'MP', p.mp, p.max_mp)
-      +       barRow('fat', '疲劳', p.fatigue, p.max_fatigue)
-      +     '</div>'
-      +     '<div class="stats">'
-      +       statItem('力量', p.stat_str)
-      +       statItem('智力', p.stat_int)
-      +       statItem('体力', p.stat_vit)
-      +       statItem('幸运', p.stat_luk)
-      +     '</div>'
-      +     '<div class="foot">'
-      +       '<span class="gold">' + esc(txt(p.gold, '0')) + ' Z</span>'
-      +       '<span class="loc">' + esc(txt(p.location_name, '未知')) + '</span>'
-      +     '</div>'
-      +     (worldParts.length ? '<div class="world">' + worldParts.join('') + '</div>' : '')
-      +   '</div>'
+    return {
+      head: '<span class="name">' + esc(txt(p.name, '未命名冒险者')) + '</span>'
+        + (sub ? '<span class="sub">' + esc(sub) + '</span>' : '')
+        + '<span class="sub">' + esc(txt(p.class_name, '未定')) + '</span>',
+      lv: 'Lv.' + esc(txt(p.level, '1')),
+      body: '<div class="bars">'
+        + barRow('hp', 'HP', p.hp, p.max_hp)
+        + barRow('mp', 'MP', p.mp, p.max_mp)
+        + barRow('fat', '疲劳', p.fatigue, p.max_fatigue)
+        + '</div>'
+        + '<div class="stats">'
+        + statItem('力量', p.stat_str) + statItem('智力', p.stat_int)
+        + statItem('体力', p.stat_vit) + statItem('幸运', p.stat_luk)
+        + '</div>'
+        + '<div class="foot">'
+        + '<span class="gold">' + esc(txt(p.gold, '0')) + ' Z</span>'
+        + '<span class="loc">' + esc(txt(p.location_name, '未知')) + '</span>'
+        + '</div>'
+        + (worldParts.length ? '<div class="world">' + worldParts.join('') + '</div>' : '')
+    };
+  }
+
+  function viewInventory(dnf) {
+    var list = entriesOf(dnf.inventory);
+    if (!list.length) return '<div class="empty">背包是空的。</div>';
+    var rows = list.map(function (it) {
+      var v = it.val;
+      var name = txt(v.name, it.key);
+      var qty = num(v.quantity, 1);
+      var rar = txt(v.rarity, '');
+      var cat = txt(v.category, '');
+      var tag = (rar || cat || '');
+      var cls = RARITY_CLASS[rar] || '';
+      return row(name + (qty > 1 ? ' ×' + qty : ''), '', tag, cls);
+    }).join('');
+    return '<div class="list">' + rows + '</div>';
+  }
+
+  function viewRelations(dnf) {
+    var list = entriesOf(dnf.relations);
+    if (!list.length) return '<div class="empty">还没有记住的人。遇到并互动过的 NPC 会出现在这里。</div>';
+    var rows = list.map(function (it) {
+      var v = it.val;
+      var name = txt(v.name, it.key);
+      var aff = num(v.affinity, 0);
+      var stage = AFFINITY_STAGE(aff);
+      var notes = txt(v.notes, '');
+      return row(name, aff > 0 ? '+' + aff : String(aff), stage.label, stage.cls)
+        + (notes ? '<div class="row" style="padding-left:14px"><span class="k" style="color:var(--dim2);font-size:11px">' + esc(notes) + '</span></div>' : '');
+    }).join('');
+    return '<div class="list">' + rows + '</div>';
+  }
+
+  function viewQuests(dnf) {
+    var list = entriesOf(dnf.quests);
+    if (!list.length) return '<div class="empty">没有在手的委托。</div>';
+    var rows = list.map(function (it) {
+      var v = it.val;
+      var name = txt(v.name, it.key);
+      var status = txt(v.status, 'available');
+      var tier = txt(v.tier, '');
+      var prog = num(v.progress, 0);
+      var cls = status === 'completed' ? 'good' : (status === 'failed' ? 'bad' : (status === 'active' ? 'hot' : ''));
+      var label = (tier ? tier + ' · ' : '') + (QUEST_STATUS_CN[status] || status);
+      return row(name, prog > 0 ? prog + '%' : '', label, cls);
+    }).join('');
+    return '<div class="list">' + rows + '</div>';
+  }
+
+  function viewReputation(dnf) {
+    var list = entriesOf(dnf.faction_reputation);
+    if (!list.length) return '<div class="empty">还没有与任何势力建立声望记录。</div>';
+    var rows = list.map(function (it) {
+      var v = it.val;
+      var name = txt(v.name, it.key);
+      var rep = num(v.reputation, 0);
+      var standing = txt(v.standing, '中立');
+      var cls = rep >= 31 ? 'good' : (rep <= -31 ? 'bad' : '');
+      return row(name, rep > 0 ? '+' + rep : String(rep), standing, cls);
+    }).join('');
+    return '<div class="list">' + rows + '</div>';
+  }
+
+  // ============ 主渲染 ============
+  var TABS = [
+    { id:'status',    label:'状态', view:viewStatus,     count:function(){ return 0; } },
+    { id:'inventory', label:'背包', view:viewInventory,  count:function(d){ return entriesOf(d.inventory).length; } },
+    { id:'relations', label:'关系', view:viewRelations,  count:function(d){ return entriesOf(d.relations).length; } },
+    { id:'quests',    label:'委托', view:viewQuests,     count:function(d){ return entriesOf(d.quests).length; } },
+    { id:'reputation',label:'声望', view:viewReputation, count:function(d){ return entriesOf(d.faction_reputation).length; } }
+  ];
+  var activeTab = 'status';
+
+  function render() {
+    var app = document.getElementById('app');
+    var dnf = readDnf();
+
+    if (!dnf) {
+      app.innerHTML = '<div class="panel"><div class="hint">'
+        + '<b>状态尚未初始化</b>'
+        + '正常聊一轮，让 MVU 写入 <code>stat_data</code> 后，这条面板会自动显示。'
+        + '</div></div>';
+      return;
+    }
+
+    var st = viewStatus(dnf);
+
+    var tabsHtml = TABS.map(function (t) {
+      var c = t.count(dnf);
+      var badge = (t.id !== 'status' && c > 0) ? '<span class="dot">' + c + '</span>' : '';
+      return '<button class="tab' + (t.id === activeTab ? ' active' : '') + '" data-tab="' + t.id + '" type="button">'
+        + t.label + badge + '</button>';
+    }).join('');
+
+    var current = TABS.filter(function (t) { return t.id === activeTab; })[0] || TABS[0];
+    var bodyHtml = current.view(dnf);
+    if (typeof bodyHtml === 'string' && current.id !== 'status') {
+      bodyHtml = '<div class="body">' + bodyHtml + '</div>';
+    } else {
+      bodyHtml = '<div class="body">' + bodyHtml.body + '</div>';
+    }
+
+    app.innerHTML = '<div class="panel" id="dnf-panel">'
+      + '<div class="head">' + st.head
+      +   '<span class="lv">' + st.lv + '</span>'
+      +   '<button class="btn" id="dnf-toggle" type="button">收起</button>'
+      + '</div>'
+      + '<div class="tabs">' + tabsHtml + '</div>'
+      + bodyHtml
       + '</div>';
 
-    app.innerHTML = html;
-
+    // 折叠
     var key = 'dnf-panel-collapsed';
     var collapsed = false;
     try { collapsed = sessionStorage.getItem(key) === '1'; } catch (e) {}
     var panel = document.getElementById('dnf-panel');
     var btn = document.getElementById('dnf-toggle');
-    function apply() {
+    function applyCollapse() {
       if (!panel || !btn) return;
       if (collapsed) { panel.classList.add('collapsed'); btn.textContent = '展开'; }
       else { panel.classList.remove('collapsed'); btn.textContent = '收起'; }
     }
-    apply();
-    if (btn) {
-      btn.addEventListener('click', function () {
-        collapsed = !collapsed;
-        try { sessionStorage.setItem(key, collapsed ? '1' : '0'); } catch (e) {}
-        apply();
+    applyCollapse();
+    if (btn) btn.addEventListener('click', function () {
+      collapsed = !collapsed;
+      try { sessionStorage.setItem(key, collapsed ? '1' : '0'); } catch (e) {}
+      applyCollapse();
+    });
+
+    // 页签
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (el) {
+      el.addEventListener('click', function () {
+        activeTab = el.getAttribute('data-tab');
+        render();
       });
-    }
+    });
   }
 
   render();
@@ -226,7 +391,7 @@
       eventOn('mag_variable_update_ended', function () { render(); });
       eventOn('message_updated', function () { render(); });
     }
-  } catch (e) { /* 事件不可用就只渲染一次 */ }
+  } catch (e) {}
 })();
 </script>
 </body>
