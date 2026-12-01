@@ -139,7 +139,30 @@ var collapsed=false;try{collapsed=sessionStorage.getItem('dnf-panel-collapsed')=
 Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(el){el.addEventListener('click',function(){activeTab=el.getAttribute('data-tab');render();});});
 var cs=document.getElementById('chapter-select'),ss=document.getElementById('stage-select');cs.addEventListener('change',function(){ss.innerHTML=stageOptions(cs.value,'');});
 document.getElementById('apply-chapter').addEventListener('click',function(){switchStory(cs.value,ss.value);});}
-function switchStory(chapter,stage){var note=document.getElementById('switch-note'),btn=document.getElementById('apply-chapter');note.className='switch-note';note.textContent='正在写入…';btn.disabled=true;try{if(typeof getVariables!=='function'||typeof replaceVariables!=='function')throw new Error('此上下文没有变量写入接口');var all=getVariables({type:'message'});if(!all||typeof all!=='object')all={};var next=JSON.parse(JSON.stringify(all));if(!next.stat_data)next.stat_data={};if(!next.stat_data.dnf)next.stat_data.dnf={};if(!next.stat_data.dnf.world)next.stat_data.dnf.world={};next.stat_data.dnf.world.chapter_id=chapter;next.stat_data.dnf.world.main_story_stage=stage;replaceVariables(next,{type:'message'});currentDnf=next.stat_data.dnf;note.textContent='已切换至 '+STAGE_CN[stage]+'，等级、物品与关系保持不变。';if(typeof eventEmit==='function'){try{eventEmit('mag_variable_update_ended',next);}catch(e){}}setTimeout(function(){render();},250);}catch(e){note.className='switch-note error';note.textContent='写入失败：'+(e.message||e);}finally{btn.disabled=false;}}
+async function switchStory(chapter,stage){
+  var note=document.getElementById('switch-note'),btn=document.getElementById('apply-chapter');
+  note.className='switch-note';note.textContent='正在通过 MVU 写入…';btn.disabled=true;
+  function getMvu(){try{if(window.parent&&window.parent.Mvu)return window.parent.Mvu;}catch(e){}return typeof Mvu!=='undefined'?Mvu:null;}
+  try{
+    var mvu=getMvu();
+    if(!mvu||typeof mvu.getCurrentMvuData!=='function'||typeof mvu.setMvuVariable!=='function'||typeof mvu.replaceCurrentMvuData!=='function'){
+      throw new Error('MVU 官方接口未就绪，请稍后重试');
+    }
+    var data=mvu.getCurrentMvuData();
+    if(!data||!data.stat_data||!data.stat_data.dnf||!data.stat_data.dnf.world){
+      throw new Error('当前楼层还没有完整 MVU 状态');
+    }
+    var a=await mvu.setMvuVariable(data,'dnf.world.chapter_id',chapter,{reason:'切换主线章节'});
+    var b=await mvu.setMvuVariable(data,'dnf.world.main_story_stage',stage,{reason:'切换主线幕次'});
+    if(!a||!b)throw new Error('MVU 未接受章节字段更新');
+    await mvu.replaceCurrentMvuData(data);
+    note.textContent='已切换至 '+STAGE_CN[stage]+'，其他状态保持不变。';
+    try{if(typeof eventEmit==='function')eventEmit('mag_variable_update_ended',data);}catch(e){}
+    setTimeout(function(){render();},300);
+  }catch(e){
+    note.className='switch-note error';note.textContent='写入失败：'+(e.message||e);
+  }finally{btn.disabled=false;}
+}
 render();try{if(typeof eventOn==='function'){eventOn('mag_variable_update_ended',function(){render();});eventOn('message_updated',function(){render();});}}catch(e){}
 })();
 </script>
