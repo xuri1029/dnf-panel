@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>万途 · 状态栏</title>
+<style>
+  :root{
+    --bg:#0d1117; --bg2:#161b22; --line:#30363d;
+    --txt:#c9d1d9; --dim:#8b949e; --gold:#d8b45a;
+    --hp:#e5534b; --mp:#539bf5; --fat:#c69026;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:transparent;color:var(--txt);
+    font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    padding:2px;
+  }
+  .panel{
+    background:var(--bg);border:1px solid var(--line);border-radius:8px;
+    overflow:hidden;max-width:680px;
+  }
+  .head{
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    padding:9px 12px;background:var(--bg2);border-bottom:1px solid var(--line);
+  }
+  .name{font-weight:700;font-size:14px;letter-spacing:.02em}
+  .sub{color:var(--dim);font-size:12px}
+  .lv{margin-left:auto;color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums}
+  .toggle{
+    cursor:pointer;color:var(--dim);font-size:11px;
+    border:1px solid var(--line);border-radius:4px;padding:1px 7px;
+    background:transparent;font-family:inherit;
+  }
+  .toggle:hover{color:var(--txt);border-color:#484f58}
+  .body{padding:10px 12px;display:flex;flex-direction:column;gap:9px}
+  .panel.collapsed .body{display:none}
+  .bars{display:flex;flex-direction:column;gap:6px}
+  .bar-row{display:flex;align-items:center;gap:8px}
+  .bar-label{width:28px;color:var(--dim);font-size:11px;flex:0 0 auto}
+  .bar-track{
+    flex:1 1 auto;height:7px;background:#21262d;border-radius:4px;
+    overflow:hidden;display:block;min-width:60px;
+  }
+  .bar-fill{display:block;height:100%;border-radius:4px;transition:width .25s ease}
+  .bar-fill.hp{background:linear-gradient(90deg,#b62324,#e5534b)}
+  .bar-fill.mp{background:linear-gradient(90deg,#1f5fa8,#539bf5)}
+  .bar-fill.fat{background:linear-gradient(90deg,#8a6410,#c69026)}
+  .bar-num{
+    flex:0 0 auto;width:88px;text-align:right;color:var(--dim);font-size:11px;
+    font-variant-numeric:tabular-nums;
+  }
+  .stats{display:flex;gap:14px;flex-wrap:wrap;font-size:12px}
+  .stat{display:flex;gap:4px}
+  .stat b{color:var(--txt);font-weight:600;font-variant-numeric:tabular-nums}
+  .stat span{color:var(--dim)}
+  .foot{
+    display:flex;gap:12px;flex-wrap:wrap;align-items:center;
+    font-size:12px;padding-top:7px;border-top:1px solid var(--line);
+  }
+  .gold{color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums}
+  .loc{color:var(--dim)}
+  .world{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+  .world span{white-space:nowrap}
+  .empty{
+    padding:14px 12px;color:var(--dim);font-size:12px;line-height:1.75;
+  }
+  .empty b{color:var(--txt);display:block;margin-bottom:4px}
+  code{background:#21262d;padding:1px 4px;border-radius:3px;font-size:11px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () {
+  'use strict';
+
+  // ---------- 中文名映射 ----------
+  var CHAPTER_CN = {
+    'great-metastasis': '大转移后',
+    'origin': '起源',
+    'harlem': '哈林',
+    'siroco': '希洛克',
+    'ozma': '奥兹玛',
+    'bakal-new': '新巴卡尔',
+    'seon': '神界',
+    'gravity-vortex': '重力之泉'
+  };
+  var STAGE_CN = {
+    'stage-01': '第一幕', 'stage-02': '第二幕', 'stage-03': '第三幕',
+    'stage-04': '第四幕', 'stage-05': '第五幕', 'stage-06': '第六幕',
+    'stage-07': '第七幕', 'stage-08': '第八幕', 'stage-09': '第九幕',
+    'stage-10': '第十幕', 'stage-11': '第十一幕', 'stage-12': '第十二幕'
+  };
+
+  // ---------- 读变量 ----------
+  function readDnf() {
+    var scopes = [{ type: 'message' }, { type: 'chat' }, { type: 'character' }];
+    for (var i = 0; i < scopes.length; i++) {
+      try {
+        if (typeof getVariables !== 'function') return null;
+        var v = getVariables(scopes[i]);
+        if (v && v.stat_data && v.stat_data.dnf) return v.stat_data.dnf;
+      } catch (e) { /* 换下一个作用域 */ }
+    }
+    return null;
+  }
+
+  // ---------- 工具 ----------
+  function num(v, d) {
+    var n = Number(v);
+    return isFinite(n) ? n : (d === undefined ? 0 : d);
+  }
+  function txt(v, d) {
+    if (v === undefined || v === null || v === '') return (d === undefined ? '' : d);
+    return String(v);
+  }
+  function pct(cur, max) {
+    var m = num(max, 0), c = num(cur, 0);
+    if (m <= 0) return 0;
+    return Math.max(0, Math.min(100, (c / m) * 100));
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function cn(map, v) { return map[v] || txt(v, ''); }
+
+  // ---------- 组件 ----------
+  function barRow(cls, label, cur, max) {
+    var p = pct(cur, max);
+    return '<div class="bar-row">'
+      + '<span class="bar-label">' + label + '</span>'
+      + '<span class="bar-track"><span class="bar-fill ' + cls + '" style="width:' + p.toFixed(1) + '%"></span></span>'
+      + '<span class="bar-num">' + num(cur) + ' / ' + num(max) + '</span>'
+      + '</div>';
+  }
+  function statItem(label, val) {
+    return '<span class="stat"><span>' + label + '</span><b>' + esc(txt(val, '—')) + '</b></span>';
+  }
+
+  // ---------- 渲染 ----------
+  function render() {
+    var app = document.getElementById('app');
+    var dnf = readDnf();
+
+    if (!dnf) {
+      app.innerHTML = '<div class="panel"><div class="empty">'
+        + '<b>状态尚未初始化</b>'
+        + '正常聊一轮，让 MVU 写入 <code>stat_data</code> 后，这条面板会自动显示。'
+        + '</div></div>';
+      return;
+    }
+
+    var p = dnf.player || {};
+    var w = dnf.world || {};
+
+    var subParts = [];
+    if (p.gender && p.gender !== '未定') subParts.push(txt(p.gender));
+    if (p.age) subParts.push(txt(p.age) + '岁');
+    var sub = subParts.length ? '（' + subParts.join('／') + '）' : '';
+
+    var worldParts = [];
+    if (w.chapter_id) worldParts.push('<span>「' + esc(cn(CHAPTER_CN, w.chapter_id)) + '」</span>');
+    if (w.main_story_stage) worldParts.push('<span>' + esc(cn(STAGE_CN, w.main_story_stage)) + '</span>');
+    if (w.day) worldParts.push('<span>第 ' + esc(txt(w.day)) + ' 天</span>');
+    if (w.time_slot) worldParts.push('<span>' + esc(txt(w.time_slot)) + '</span>');
+    if (w.weather && w.weather !== '未知') worldParts.push('<span>' + esc(txt(w.weather)) + '</span>');
+
+    var html = ''
+      + '<div class="panel" id="dnf-panel">'
+      +   '<div class="head">'
+      +     '<span class="name">' + esc(txt(p.name, '未命名冒险者')) + '</span>'
+      +     (sub ? '<span class="sub">' + esc(sub) + '</span>' : '')
+      +     '<span class="sub">' + esc(txt(p.class_name, '未定')) + '</span>'
+      +     '<span class="lv">Lv.' + esc(txt(p.level, '1')) + '</span>'
+      +     '<button class="toggle" id="dnf-toggle" type="button">收起</button>'
+      +   '</div>'
+      +   '<div class="body">'
+      +     '<div class="bars">'
+      +       barRow('hp', 'HP', p.hp, p.max_hp)
+      +       barRow('mp', 'MP', p.mp, p.max_mp)
+      +       barRow('fat', '疲劳', p.fatigue, p.max_fatigue)
+      +     '</div>'
+      +     '<div class="stats">'
+      +       statItem('力量', p.stat_str)
+      +       statItem('智力', p.stat_int)
+      +       statItem('体力', p.stat_vit)
+      +       statItem('幸运', p.stat_luk)
+      +     '</div>'
+      +     '<div class="foot">'
+      +       '<span class="gold">' + esc(txt(p.gold, '0')) + ' Z</span>'
+      +       '<span class="loc">' + esc(txt(p.location_name, '未知')) + '</span>'
+      +     '</div>'
+      +     (worldParts.length ? '<div class="world">' + worldParts.join('') + '</div>' : '')
+      +   '</div>'
+      + '</div>';
+
+    app.innerHTML = html;
+
+    var key = 'dnf-panel-collapsed';
+    var collapsed = false;
+    try { collapsed = sessionStorage.getItem(key) === '1'; } catch (e) {}
+    var panel = document.getElementById('dnf-panel');
+    var btn = document.getElementById('dnf-toggle');
+    function apply() {
+      if (!panel || !btn) return;
+      if (collapsed) { panel.classList.add('collapsed'); btn.textContent = '展开'; }
+      else { panel.classList.remove('collapsed'); btn.textContent = '收起'; }
+    }
+    apply();
+    if (btn) {
+      btn.addEventListener('click', function () {
+        collapsed = !collapsed;
+        try { sessionStorage.setItem(key, collapsed ? '1' : '0'); } catch (e) {}
+        apply();
+      });
+    }
+  }
+
+  render();
+
+  try {
+    if (typeof eventOn === 'function') {
+      eventOn('mag_variable_update_ended', function () { render(); });
+      eventOn('message_updated', function () { render(); });
+    }
+  } catch (e) { /* 事件不可用就只渲染一次 */ }
+})();
+</script>
+</body>
+</html>
