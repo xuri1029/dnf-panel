@@ -95,8 +95,13 @@ var STAGE_CHAPTER={};Object.keys(CHAPTER_STAGES).forEach(function(c){CHAPTER_STA
 var RARITY_CLASS={'普通':'','高级':'cold','稀有':'cold','神器':'hot','传说':'hot','史诗':'hot','神话':'hot'};
 var QUEST_STATUS_CN={'available':'待接','active':'进行中','completed':'已完成','failed':'失败'};
 function affinityStage(v){if(v>=91)return{label:'托付',cls:'good'};if(v>=71)return{label:'信任',cls:'good'};if(v>=51)return{label:'亲近',cls:'good'};if(v>=31)return{label:'友好',cls:''};if(v>=11)return{label:'客气',cls:''};if(v>=-10)return{label:'中立',cls:''};if(v>=-30)return{label:'冷淡',cls:'cold'};if(v>=-60)return{label:'厌恶',cls:'bad'};return{label:'敌视',cls:'bad'};}
+function hostWin(){try{if(window.parent&&window.parent.SillyTavern)return window.parent;}catch(e){}return null;}
+function curFloor(){var w=hostWin();if(!w)return -1;try{var c=w.SillyTavern.getContext();return(c&&Array.isArray(c.chat)&&c.chat.length)?c.chat.length-1:-1;}catch(e){return -1;}}
 function readDnf(){
-  var scopes=[{type:'chat'},{type:'message'},{type:'character'}];
+  var floor=curFloor();
+  var scopes=[];
+  if(floor>=0)scopes.push({type:'message',message_id:floor});
+  scopes.push({type:'message'},{type:'chat'},{type:'character'});
   var fallback=null;
   for(var i=0;i<scopes.length;i++){
     try{
@@ -145,17 +150,19 @@ async function switchStory(chapter,stage){
   function getMvu(){try{if(window.parent&&window.parent.Mvu)return window.parent.Mvu;}catch(e){}return typeof Mvu!=='undefined'?Mvu:null;}
   try{
     var mvu=getMvu();
-    if(!mvu||typeof mvu.getCurrentMvuData!=='function'||typeof mvu.setMvuVariable!=='function'||typeof mvu.replaceCurrentMvuData!=='function'){
+    if(!mvu||typeof mvu.getMvuData!=='function'||typeof mvu.setMvuVariable!=='function'||typeof mvu.replaceMvuData!=='function'){
       throw new Error('MVU 官方接口未就绪，请稍后重试');
     }
-    var data=mvu.getCurrentMvuData();
+    var floor=curFloor();
+    if(floor<0)throw new Error('当前聊天还没有消息楼层');
+    var data=mvu.getMvuData({type:'message',message_id:floor});
     if(!data||!data.stat_data||!data.stat_data.dnf||!data.stat_data.dnf.world){
       throw new Error('当前楼层还没有完整 MVU 状态');
     }
     var a=await mvu.setMvuVariable(data,'dnf.world.chapter_id',chapter,{reason:'切换主线章节'});
     var b=await mvu.setMvuVariable(data,'dnf.world.main_story_stage',stage,{reason:'切换主线幕次'});
     if(!a||!b)throw new Error('MVU 未接受章节字段更新');
-    await mvu.replaceCurrentMvuData(data);
+    await mvu.replaceMvuData(data,{type:'message',message_id:floor});
     note.textContent='已切换至 '+STAGE_CN[stage]+'，其他状态保持不变。';
     try{if(typeof eventEmit==='function')eventEmit('mag_variable_update_ended',data);}catch(e){}
     setTimeout(function(){render();},300);
