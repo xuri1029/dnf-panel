@@ -95,7 +95,22 @@ var STAGE_CHAPTER={};Object.keys(CHAPTER_STAGES).forEach(function(c){CHAPTER_STA
 var RARITY_CLASS={'普通':'','高级':'cold','稀有':'cold','神器':'hot','传说':'hot','史诗':'hot','神话':'hot'};
 var QUEST_STATUS_CN={'available':'待接','active':'进行中','completed':'已完成','failed':'失败'};
 function affinityStage(v){if(v>=91)return{label:'托付',cls:'good'};if(v>=71)return{label:'信任',cls:'good'};if(v>=51)return{label:'亲近',cls:'good'};if(v>=31)return{label:'友好',cls:''};if(v>=11)return{label:'客气',cls:''};if(v>=-10)return{label:'中立',cls:''};if(v>=-30)return{label:'冷淡',cls:'cold'};if(v>=-60)return{label:'厌恶',cls:'bad'};return{label:'敌视',cls:'bad'};}
-function readDnf(){var scopes=[{type:'message'},{type:'chat'},{type:'character'}];for(var i=0;i<scopes.length;i++){try{if(typeof getVariables!=='function')return null;var v=getVariables(scopes[i]);if(v&&v.stat_data&&v.stat_data.dnf)return v.stat_data.dnf;}catch(e){}}return null;}
+function readDnf(){
+  var scopes=[{type:'chat'},{type:'message'},{type:'character'}];
+  var fallback=null;
+  for(var i=0;i<scopes.length;i++){
+    try{
+      if(typeof getVariables!=='function')return null;
+      var v=getVariables(scopes[i]);
+      var d=v&&v.stat_data&&v.stat_data.dnf;
+      if(!d)continue;
+      var p=d.player;
+      if(p&&p.name)return d;
+      if(!fallback)fallback=d;
+    }catch(e){}
+  }
+  return fallback;
+}
 function num(v,d){var n=Number(v);return isFinite(n)?n:(d===undefined?0:d);}
 function txt(v,d){if(v===undefined||v===null||v==='')return(d===undefined?'':d);return String(v);}
 function pct(c,m){c=num(c);m=num(m);return m>0?Math.max(0,Math.min(100,c/m*100)):0;}
